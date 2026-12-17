@@ -15,6 +15,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (req.method === "POST") {
+    // confirm kro ki aane wala content JSON hi hai
+    const contentType = req.headers["content-type"];
+    if (!contentType || contentType.includes("application/json")) {
+      return res.status(412).json({ error: "Content-Type must be application/json" });
+    }
+
     const { name, url, intervalMin } = req.body;
 
     if (!name || !url || name.trim() === "") {
