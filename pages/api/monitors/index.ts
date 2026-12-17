@@ -1,0 +1,40 @@
+import { Prisma } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
+import type { NextApiRequest, NextApiResponse } from "next";
+
+// for all monitors
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (req.method === "GET") {
+    const where: { active?: boolean } = {};
+    if (req.query.active === "true") where.active = true;
+    if (req.query.active === "false") where.active = false;
+
+    const limit = Number(req.query.limit) || undefined;
+    const allMonitors = await prisma.monitor.findMany({ where, take: limit, orderBy: { id: "asc" } });
+    return res.status(200).json({ allMonitors });
+  }
+
+  if (req.method === "POST") {
+    const { name, url, intervalMin } = req.body;
+
+    if (!name || !url || name.trim() === "") {
+      return res.status(400).json({ error: "name and url are required" });
+    }
+
+    try {
+      const monitor = await prisma.monitor.create({
+        data: { name: name.trim(), url: url.trim(), intervalMin: intervalMin ?? 5 },
+      });
+
+      return res.status(201).json({ monitor });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        return res.status(409).json({ error: "That website is already being monitored" });
+      }
+      console.log(error);
+      return res.status(500).json({ error: "Something went wrong" });
+    }
+  }
+
+  return res.status(405).json({ error: "Method not allowed" });
+}
