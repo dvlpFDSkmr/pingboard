@@ -1,10 +1,10 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { toMonitorView } from "@/lib/shape";
 import type { NextApiRequest, NextApiResponse } from "next";
 
 // for all monitors
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  // fetch each monitor with its latest checks
   if (req.method === "GET") {
     console.log("[monitors] 1/6 receive");
     const where: { active?: boolean } = {};
@@ -14,17 +14,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const limit = Number(req.query.limit) || undefined;
 
     console.log("[monitors] 4/6 db query");
+    // ftech each monitor with their latest checks
     const allMonitors = await prisma.monitor.findMany({
       where,
       take: limit,
       orderBy: { id: "asc" },
       include: {
-        check: { orderBy: { id: "desc" }, take: 10 },
+        checks: { orderBy: { id: "desc" }, take: 10 },
       },
     });
 
+    console.log("[monitors] 5/6 shape");
+    const views = allMonitors.map(toMonitorView);
+
+    console.log(`[monitors] 6/6 send ${views.length} monitors`);
     console.log("[monitors] 6/6 send");
-    return res.status(200).json({ allMonitors });
+    return res.status(200).json(views);
   }
 
   if (req.method === "POST") {

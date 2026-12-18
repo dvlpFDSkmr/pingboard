@@ -20,13 +20,13 @@ model Monitor {
   intervalMin Int      @default(10) // how often we like our websites checked
   active      Boolean  @default(true)
   createAt    DateTime @default(now())
-  check       Check[]
+  checks      Check[]
 }
 
 // model is our watched website and when we watch it its one visit ::
 model Check {
   id         Int      @id @default(autoincrement())
-  monitorId  Int  // monitor id referencing its parent table
+  monitorId  Int // monitor id referencing its parent table
   monitor    Monitor  @relation(fields: [monitorId], references: [id], onDelete: Cascade)
   ok         Boolean // all is well?
   statusCode Int?
