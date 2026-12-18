@@ -21,3 +21,8 @@ export type MonitorView = {
   uptimePercent: number | null;
   due: boolean;
 };
+
+export type FieldError = {
+  field: string;
+  message: string;
+};
