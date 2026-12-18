@@ -28,7 +28,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const views = allMonitors.map(toMonitorView);
 
     console.log(`[monitors] 6/6 send ${views.length} monitors`);
-    console.log("[monitors] 6/6 send");
     return res.status(200).json(views);
   }
 

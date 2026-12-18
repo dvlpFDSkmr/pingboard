@@ -18,7 +18,7 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
   if (req.method === "GET") {
     const monitor = await prisma.monitor.findUnique({ where: { id } });
     if (monitor === null) {
-      return res.status(400).json({ error: "Monitor not found" });
+      return res.status(404).json({ error: "Monitor not found" });
     }
     // 200 : successfull GET
     return res.status(200).json({ monitor });
