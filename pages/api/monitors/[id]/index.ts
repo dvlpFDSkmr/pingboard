@@ -26,9 +26,11 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
 
   if (req.method === "PUT") {
     const contentType = req.headers["content-type"];
-    if (!contentType || contentType.includes("application/json")) {
+    if (!contentType || !contentType.includes("application/json")) {
       return res.status(412).json({ error: "Content-Type must be application/json" });
     }
+    // caller name
+    console.log(`${req.method} ${req.url} from ${req.headers["user-agent"]}`);
 
     const { name, url, intervalMin, active } = req.body;
     if (name === undefined || url === undefined || intervalMin === undefined || active === undefined) {
@@ -55,9 +57,11 @@ export default async function handle(req: NextApiRequest, res: NextApiResponse) 
 
   if (req.method === "PATCH") {
     const contentType = req.headers["content-type"];
-    if (!contentType || contentType.includes("application/json")) {
+    if (!contentType || !contentType.includes("application/json")) {
       return res.status(412).json({ error: "Content-Type must be application/json" });
     }
+    // caller name
+    console.log(`${req.method} ${req.url} from ${req.headers["user-agent"]}`);
 
     const data: Prisma.MonitorUpdateInput = {};
 
