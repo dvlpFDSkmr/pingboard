@@ -46,6 +46,34 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ error: "name and url are required" });
     }
 
+    if (typeof name !== "string") {
+      return res.status(400).json({ error: "name must be text " });
+    }
+
+    if (typeof url !== "string") {
+      return res.status(400).json({ error: "url must be text " });
+    }
+
+    if (name.trim().length < 2 || name.trim().length > 40) {
+      return res.status(400).json({ error: "name must be 2 to 40 characters" });
+    }
+
+    if (url.trim().length > 500) {
+      return res.status(400).json({ error: "URL must be at most 500 characters" });
+    }
+
+    // web address check
+    let parsed: URL;
+    try {
+      parsed = new URL(url.trim());
+    } catch {
+      return res.status(400).json({ error: "url must be a valid web address" });
+    }
+
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return res.status(400).json({ error: "url must start with http:// or https://" });
+    }
+
     try {
       const monitor = await prisma.monitor.create({
         data: { name: name.trim(), url: url.trim(), intervalMin: intervalMin ?? 5 },
