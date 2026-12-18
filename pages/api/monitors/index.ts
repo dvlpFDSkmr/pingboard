@@ -1,82 +1,50 @@
+// GET lists only the signed-in user’s monitors; POST validates and creates one owned by that user.
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { toMonitorView } from "@/lib/shape";
 import { parseLimit, validateMonitor } from "@/lib/validate";
-import { sendError } from "@/lib/sendError";
+import { AppError } from "@/lib/errors";
+import { checkUrlSafety } from "@/lib/urlGuard";
+import { currentUser, withAuth } from "@/lib/middleware/auth";
 import type { NextApiRequest, NextApiResponse } from "next";
+import { withLogger } from "@/lib/middleware/logger";
+import { withErrorHandler } from "@/lib/middleware/errorHandler";
+import { withMethods } from "@/lib/middleware/methods";
+import { withJsonBody } from "@/lib/middleware/jsonBody";
 
-// for all monitors
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const user = currentUser(req);
   if (req.method === "GET") {
-    console.log("[monitors] 1/6 receive");
-
-    // ?active= may only be "true", "false" or missing
-    const activeQuery = req.query.active;
-    if (activeQuery !== undefined && activeQuery !== "true" && activeQuery !== "false") {
-      return sendError(res, 400, "active must be true or false");
-    }
-
-    const where: { active?: boolean } = {};
-    if (activeQuery === "true") where.active = true;
-    if (activeQuery === "false") where.active = false;
-
+    const active = req.query.active;
+    if (active !== undefined && active !== "true" && active !== "false")
+      throw new AppError(400, "active must be true or false");
     const limit = parseLimit(req.query.limit, 50);
-    if (limit === null) {
-      return sendError(res, 400, "limit must be a whole number from 1 to 50");
-    }
-
-    console.log("[monitors] 4/6 db query");
-    // fetch each monitor with their latest checks
-    const allMonitors = await prisma.monitor.findMany({
-      where,
-      take: limit,
-      orderBy: { id: "asc" },
-      include: {
-        checks: { orderBy: { id: "desc" }, take: 10 },
-      },
+    if (limit === null) throw new AppError(400, "limit must be a whole number from 1 to 50");
+    const where: { userId: number; active?: boolean } = { userId: user.id };
+    if (active === "true") where.active = true;
+    if (active === "false") where.active = false;
+    const rows = await prisma.monitor.findMany({
+      where, take: limit, orderBy: { id: "asc" },
+      include: { checks: { orderBy: { id: "desc" }, take: 10 } },
     });
-
-    console.log("[monitors] 5/6 shape");
-    const views = allMonitors.map(toMonitorView);
-
-    console.log(`[monitors] 6/6 send ${views.length} monitors`);
-    return res.status(200).json(views);
+    return res.status(200).json(rows.map(toMonitorView));
   }
-
-  if (req.method === "POST") {
-    // confirm the incoming content is JSON
-    const contentType = req.headers["content-type"];
-    if (!contentType || !contentType.includes("application/json")) {
-      return sendError(res, 412, "Content-Type must be application/json");
-    }
-    // caller name
-    console.log(`${req.method} ${req.url} from ${req.headers["user-agent"]}`);
-
-    const errors = validateMonitor(req.body, "create");
-    if (errors.length > 0) {
-      return sendError(res, 400, "Validation failed", errors);
-    }
-
-    const { name, url, intervalMin } = req.body;
-
-    try {
-      const monitor = await prisma.monitor.create({
-        data: {
-          name: name.trim(),
-          url: url.trim(),
-          intervalMin: intervalMin ?? 5,
-        },
-      });
-
-      return res.status(201).json({ monitor });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        return sendError(res, 409, "That website is already being monitored");
-      }
-      console.error(error);
-      return sendError(res, 500, "Something went wrong");
-    }
+  const errors = validateMonitor(req.body, "create");
+  if (errors.length) throw new AppError(400, "Validation failed", errors);
+  const name = req.body.name.trim();
+  const url = req.body.url.trim();
+  const safety = await checkUrlSafety(url);
+  if (!safety.safe) throw new AppError(400, safety.reason);
+  try {
+    const monitor = await prisma.monitor.create({
+      data: { name, url, intervalMin: req.body.intervalMin ?? 5, userId: user.id },
+      include: { checks: { orderBy: { id: "desc" }, take: 10 } },
+    });
+    return res.status(201).json(toMonitorView(monitor));
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+      throw new AppError(409, "That website is already being monitored");
+    throw error;
   }
-
-  return sendError(res, 405, "Method not allowed");
 }
+export default withLogger(withErrorHandler(withMethods(["GET", "POST"])(withJsonBody(withAuth(handler)))));

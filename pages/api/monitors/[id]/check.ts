@@ -1,43 +1,23 @@
-// pages/api/monitors/[id]/check.ts
+// A failed website check is a valid monitoring result, not an API/server failure.
 import { pingUrl } from "@/lib/checker";
 import { prisma } from "@/lib/prisma";
 import { toCheckInfo } from "@/lib/shape";
+import { AppError } from "@/lib/errors";
+import { checkUrlSafety } from "@/lib/urlGuard";
+import { currentMonitor, withOwnedMonitor } from "@/lib/middleware/ownedMonitor";
+import { withAuth } from "@/lib/middleware/auth";
 import type { NextApiRequest, NextApiResponse } from "next";
-
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  console.log(`[check] 1/6 receive ${req.method}`);
-
-  if (req.method !== "POST") {
-    return res.status(405).json({ error: "Method not allowed" });
-  }
-
-  console.log("[check] 2/6 validate");
-  const id = Number(req.query.id);
-  if (isNaN(id)) {
-    return res.status(400).json({ error: "id must be a number" });
-  }
-
-  const monitor = await prisma.monitor.findUnique({ where: { id } });
-  if (monitor === null) {
-    return res.status(404).json({ error: "Monitor not found" });
-  }
-
-  try {
-    console.log(`[check] 3/6 process: pinging ${monitor.url}`);
-    // checking via abordcontroller
-    const outcome = await pingUrl(monitor.url);
-
-    console.log("[check] 4/6 db query: saving the check");
-    const saved = await prisma.check.create({ data: { monitorId: id, ...outcome } });
-
-    console.log("[check] 5/6 shape");
-    // returning shape
-    const info = toCheckInfo(saved);
-
-    console.log("[check] 6/6 send 201");
-    return res.status(201).json(info);
-  } catch (error) {
-    console.log(error);
-    return res.status(500).json({ error: "Check failed" });
-  }
+import { withLogger } from "@/lib/middleware/logger";
+import { withErrorHandler } from "@/lib/middleware/errorHandler";
+import { withMethods } from "@/lib/middleware/methods";
+async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const monitor = currentMonitor(req);
+  const safety = await checkUrlSafety(monitor.url);
+  if (!safety.safe) throw new AppError(400, safety.reason);
+  const outcome = await pingUrl(monitor.url);
+  const saved = await prisma.check.create({ data: { monitorId: monitor.id, ...outcome } });
+  return res.status(201).json(toCheckInfo(saved));
 }
+export default withLogger(withErrorHandler(
+  withMethods(["POST"])(withAuth(withOwnedMonitor(handler)))
+));

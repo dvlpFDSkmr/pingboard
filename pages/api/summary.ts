@@ -1,33 +1,22 @@
 import { prisma } from "@/lib/prisma";
 import { toMonitorView } from "@/lib/shape";
+import { currentUser, withAuth } from "@/lib/middleware/auth";
 import type { NextApiRequest, NextApiResponse } from "next";
-
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  const totalMonitors = await prisma.monitor.count();
-  const activeMonitors = await prisma.monitor.findMany({
-    where: { active: true },
+import { withLogger } from "@/lib/middleware/logger";
+import { withErrorHandler } from "@/lib/middleware/errorHandler";
+import { withMethods } from "@/lib/middleware/methods";
+async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const user = currentUser(req);
+  const total = await prisma.monitor.count({ where: { userId: user.id } });
+  const rows = await prisma.monitor.findMany({
+    where: { userId: user.id, active: true },
     include: { checks: { orderBy: { id: "desc" }, take: 10 } },
   });
-
-  const views = activeMonitors.map(toMonitorView); // get which ones are UP and which ones are down
-  const upMonitors = views.filter((monitor) => monitor.status === "UP").length;
-  const downMonitors = views.filter((monitor) => monitor.status === "DOWN").length;
-
-  let sum = 0;
-  let upCount = 0;
-  for (const v of views) {
-    if (v.status === "UP" && v.lastCheck) {
-      sum = sum + v.lastCheck.responseMs;
-      upCount = upCount + 1;
-    }
-  }
-  
-  const avgResponseMs = upCount === 0 ? null : Math.round(sum / upCount);
-  return res.status(200).json({
-    totalMonitors,
-    upMonitors,
-    downMonitors,
-    paused: totalMonitors - views.length,
-    avgResponseMs,
-  });
+  const views = rows.map(toMonitorView);
+  const up = views.filter((m) => m.status === "UP").length;
+  const down = views.filter((m) => m.status === "DOWN").length;
+  const responseTimes = views.filter((m) => m.lastCheck?.ok).map((m) => m.lastCheck!.responseMs);
+  const avgResponseMs = responseTimes.length ? Math.round(responseTimes.reduce((a, b) => a + b, 0) / responseTimes.length) : null;
+  return res.status(200).json({ total, up, down, paused: total - rows.length, avgResponseMs });
 }
+export default withLogger(withErrorHandler(withMethods(["GET"])(withAuth(handler))));

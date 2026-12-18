@@ -1,181 +1,135 @@
 # PingBoard
 
-<p align="center">
-  <strong>A full-stack website monitoring platform</strong>
-  <br />
-  Manage website monitors, trigger availability checks, and inspect response history through a centralized dashboard.
-</p>
+A learning-focused uptime monitor built with **Next.js Pages Router**, **TypeScript**, **Prisma 7**, and **MySQL**. Users can register, authenticate with an HttpOnly JWT cookie, manage their own monitors, run manual checks, inspect history, and download PDF reports. Admins can manage account roles and status.
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Next.js-Pages%20Router-black?logo=next.js" />
-  <img src="https://img.shields.io/badge/React-UI-61DAFB?logo=react&logoColor=black" />
-  <img src="https://img.shields.io/badge/TypeScript-Typed%20JavaScript-3178C6?logo=typescript&logoColor=white" />
-  <img src="https://img.shields.io/badge/Prisma-ORM-2D3748?logo=prisma&logoColor=white" />
-  <img src="https://img.shields.io/badge/MySQL-Database-4479A1?logo=mysql&logoColor=white" />
-</p>
-
-<p align="center">
-  <a href="#-overview">Overview</a> •
-  <a href="#-tech-stack">Tech Stack</a> •
-  <a href="#-features">Features</a> •
-  <a href="#-architecture">Architecture</a> •
-  <a href="#-api-reference">API</a> •
-  <a href="#-getting-started">Setup</a>
-</p>
-
----
-
-## Overview
-
-PingBoard is a website monitoring application built with Next.js, TypeScript, Prisma and MySQL.
-
-It provides authenticated users with monitor management, on-demand website checks, and check-history records. The backend is structured around reusable API middleware, resource-level authorization and centralized error handling.
-
-## Tech Stack
-
-<p align="center">
-  <a href="https://www.typescriptlang.org/"><img src="https://skillicons.dev/icons?i=ts" height="48" alt="TypeScript" /></a>
-  <a href="https://react.dev/"><img src="https://skillicons.dev/icons?i=react" height="48" alt="React" /></a>
-  <a href="https://nextjs.org/"><img src="https://skillicons.dev/icons?i=nextjs" height="48" alt="Next.js" /></a>
-  <a href="https://www.mysql.com/"><img src="https://skillicons.dev/icons?i=mysql" height="48" alt="MySQL" /></a>
-  <a href="https://www.prisma.io/"><img src="https://skillicons.dev/icons?i=prisma" height="48" alt="Prisma" /></a>
-</p>
+## Stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React, Next.js |
+| Web framework | Next.js 16 · Pages Router |
 | Language | TypeScript |
-| Routing | Next.js Pages Router |
+| UI | React |
+| API | Next.js API Routes |
 | Database | MySQL |
 | ORM | Prisma 7 |
-| Database Adapter | `@prisma/adapter-mariadb` |
-| Authentication | JWT, bcryptjs |
-| API | Next.js API Routes |
+| Database driver | `@prisma/adapter-mariadb` |
+| Authentication | bcryptjs + jsonwebtoken + HttpOnly cookies |
+| Reports | PDFKit |
 
 ## Features
 
-- **Monitor Management** — Create, retrieve, update and delete website monitors.
-- **On-demand Checks** — Trigger checks for individual monitors.
-- **Check History** — Persist and retrieve check results, HTTP status codes, response times and errors.
-- **Authentication** — User registration, login, logout and password hashing.
-- **Resource Authorization** — Restrict monitor access to its owning user.
-- **Reusable Middleware** — Shared request handling, authentication, validation and error-handling layers.
-- **Dashboard** — Frontend interface for interacting with monitor data.
+- Account registration, login, logout, and password change
+- Password hashing with bcryptjs; raw passwords are never stored
+- Signed JWT session ticket in an HttpOnly, SameSite cookie
+- Per-user monitor ownership and admin-only user management
+- Monitor CRUD with strict validation and consistent JSON errors
+- Manual URL checks with response time, HTTP status, and history
+- Request middleware for logging, methods, JSON bodies, errors, authentication, ownership, and roles
+- DNS-based SSRF checks for loopback and private network addresses
+- Dashboard statistics, DOWN banner, search, filtering, and sorting
+- Monitor detail pages, heartbeat history, and PDF reports
+- Sequential Check All action
 
-## Authentication & Authorization
+## Project structure
 
-The application uses JWT-based authentication with cookie-based token storage.
+```text
+components/       Reusable UI components
+hooks/            React hooks (useAuth)
+lib/              Prisma, validation, auth, URL safety, API helpers
+lib/middleware/   Request middleware pipeline
+pages/            Pages Router screens and API routes
+prisma/           Prisma schema and migrations
+styles/           Global stylesheet
+types/            Shared TypeScript types
+```
 
-- Passwords are hashed using `bcryptjs`.
-- JWTs are used to identify authenticated users.
-- Protected API routes validate the authentication token.
-- Resource-level authorization checks monitor ownership before allowing access.
+## Local setup
 
-## Middleware Design
+Requirements: Node.js 22+, MySQL 8+, and npm.
 
-API request handling is separated into reusable middleware:
+1. Create a MySQL database:
 
-| Middleware | Responsibility |
-|---|---|
-| `withLogger` | Request logging |
-| `withMethods` | HTTP method validation |
-| `withJsonBody` | JSON body handling |
-| `withErrorHandler` | Centralized error handling |
-| `withAuth` | Authentication |
-| `withOwnedMonitor` | Monitor ownership authorization |
+   ```sql
+   CREATE DATABASE pingboard;
+   ```
 
-## Data Model
+2. Install dependencies:
 
-| Model | Responsibility |
-|---|---|
-| `User` | Stores user and authentication-related data |
-| `Monitor` | Stores monitored website configuration |
-| `Check` | Stores individual check results and response metadata |
+   ```bash
+   npm install
+   ```
 
-## API Reference
+3. Create `.env` in the project root:
 
-<details>
-<summary><strong>Health & Summary</strong></summary>
+   ```env
+   DATABASE_URL="mysql://root:YOUR_PASSWORD@localhost:3306/pingboard"
+   JWT_SECRET="replace-with-a-long-random-secret"
+   ADMIN_EMAIL="admin@example.com"
+   ```
+
+   Generate a secret with:
+
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+
+4. This workbook changes the database from the earlier single-user schema to user-owned monitors. For this learning database, reset the old sample data and apply the updated schema:
+
+   ```bash
+   npx prisma migrate reset
+   npx prisma migrate dev --name add_users
+   npx prisma generate
+   ```
+
+   `migrate reset` deletes the local practice data. Do not use it on a database containing data you need.
+
+5. Start the app:
+
+   ```bash
+   npm run dev
+   ```
+
+6. Open `http://localhost:3000/register`. Register the email configured as `ADMIN_EMAIL` first; that account receives the ADMIN role. Register additional users normally.
+
+## API overview
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/api/health` | Health endpoint |
-| GET | `/api/summary` | Monitoring summary |
+| POST | `/api/auth/register` | Create an account |
+| POST | `/api/auth/login` | Verify credentials and set the session cookie |
+| POST | `/api/auth/logout` | Clear the session cookie |
+| GET | `/api/auth/me` | Return the current public user |
+| POST | `/api/auth/change-password` | Change the signed-in user's password |
+| GET / POST | `/api/monitors` | List or create the current user's monitors |
+| GET / PUT / PATCH / DELETE | `/api/monitors/:id` | Read, replace, update, or delete an owned monitor |
+| POST | `/api/monitors/:id/check` | Run and save a manual check |
+| GET | `/api/monitors/:id/checks` | Read check history |
+| GET | `/api/monitors/:id/checks?format=pdf` | Download a PDF report |
+| GET | `/api/summary` | Current user's dashboard statistics |
+| GET | `/api/admin/users` | Admin-only user list |
+| PATCH | `/api/admin/users/:id` | Admin-only role / active update |
 
-</details>
+## Request pipeline
 
-<details>
-<summary><strong>Authentication</strong></summary>
+Protected API routes are composed from reusable wrappers:
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | `/api/auth/register` | Register user |
-| POST | `/api/auth/login` | Authenticate user |
-| POST | `/api/auth/logout` | End session |
-| GET | `/api/auth/me` | Get current user |
-
-</details>
-
-<details>
-<summary><strong>Monitors & Checks</strong></summary>
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/api/monitors` | List monitors |
-| POST | `/api/monitors` | Create monitor |
-| GET | `/api/monitors/:id` | Get monitor |
-| PUT/PATCH | `/api/monitors/:id` | Update monitor |
-| DELETE | `/api/monitors/:id` | Delete monitor |
-| POST | `/api/monitors/:id/check` | Trigger a check |
-| GET | `/api/monitors/:id/checks` | Retrieve check history |
-
-</details>
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js
-- MySQL
-- npm
-
-### Installation
-
-```bash
-# Clone the repository
-git clone <repository-url>
-
-# Navigate into the project
-cd pingboard
-
-# Install dependencies
-npm install
+```text
+request
+  → withLogger
+  → withErrorHandler
+  → withMethods
+  → withJsonBody (when needed)
+  → withAuth
+  → withOwnedMonitor / withRole
+  → route handler
 ```
 
-### Environment Variables
+The logger adds an `x-request-id` response header and logs status and duration. `AppError` carries expected HTTP errors; unexpected errors are logged server-side and returned as a generic 500 response.
 
-Create a `.env` file in the project root and configure the required database connection and authentication environment variables.
+## Important learning-project limitations
 
-```env
-DATABASE_URL="your_database_connection"
-JWT_SECRET="your_jwt_secret"
-```
-
-### Database Setup
-
-```bash
-npx prisma migrate dev
-npx prisma generate
-```
-
-### Run Development Server
-
-```bash
-npm run dev
-```
-
-Open `http://localhost:3000` in your browser.
-
-<p align="center">
-  <strong>Built with TypeScript, React, Next.js, Prisma and MySQL.</strong>
-</p>
+- Checks are manual. There is no scheduler or background worker.
+- There are no email, SMS, or push notifications.
+- This is a local learning project, not a production monitoring service.
+- The URL guard is an educational SSRF defense. A production service also needs robust IPv6 range handling, DNS-rebinding-resistant connection pinning, redirect revalidation, outbound network controls, and infrastructure-level egress restrictions.
+- Use a dedicated, restricted database account and a strong secret outside local practice.

@@ -1,18 +1,10 @@
-import { prisma } from "./prisma";
-import { toCheckInfo } from "./shape";
-
+import { prisma } from "@/lib/prisma";
+import { toCheckInfo } from "@/lib/shape";
 export async function getHistory(monitorId: number, limit: number) {
-  // apne newest checks upto a limit
   const rows = await prisma.check.findMany({ where: { monitorId }, orderBy: { id: "desc" }, take: limit });
-  const total = await prisma.check.count({ where: { monitorId } }); // checks in total
+  const total = await prisma.check.count({ where: { monitorId } });
   const okCount = await prisma.check.count({ where: { monitorId, ok: true } });
-
-  let sum = 0;
-  for (const c of rows) {
-    sum += c.responseMs;
-  }
-  const avgResponseMs = rows.length === 0 ? null : Math.round(sum / rows.length);
-  const uptimePercent = total === 0 ? null : Math.round((okCount / total) * 100);
-
+  const avgResponseMs = rows.length ? Math.round(rows.reduce((sum, row) => sum + row.responseMs, 0) / rows.length) : null;
+  const uptimePercent = total ? Math.round(okCount / total * 100) : null;
   return { monitorId, total, uptimePercent, avgResponseMs, checks: rows.map(toCheckInfo) };
 }

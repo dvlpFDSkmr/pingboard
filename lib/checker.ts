@@ -1,3 +1,4 @@
+// Performs one outbound availability check and records the result separately from API request handling.
 type PingResult = {
   ok: boolean;
   statusCode: number | null;

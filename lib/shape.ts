@@ -1,40 +1,29 @@
-import type { Monitor, Check } from "@/generated/prisma/client";
-import type { CheckInfo, MonitorView } from "../types/index";
+import type { Check, Monitor, User } from "@/generated/prisma/client";
+import type { CheckInfo, MonitorView, PublicUser } from "@/types";
 
-// function converting DB monitor into a tidy shape
-// returns a check info
 export function toCheckInfo(check: Check): CheckInfo {
   return {
-    id: check.id,
-    ok: check.ok,
-    statusCode: check.statusCode,
-    responseMs: check.responseMs,
-    error: check.error,
-    createdAt: check.createdAt.toISOString(),
+    id: check.id, ok: check.ok, statusCode: check.statusCode, responseMs: check.responseMs,
+    error: check.error, createdAt: check.createdAt.toISOString(),
   };
 }
-
-// monitor and its list of checks
+// Convert Prisma rows into the smaller, UI-friendly shape returned by monitor APIs.
 export function toMonitorView(monitor: Monitor & { checks: Check[] }): MonitorView {
-  const last = monitor.checks[0] ?? null; // here bydef desc will be at top, as i have made data return that way
-  const activeChecksCount = monitor.checks.filter((item) => item.ok).length;
-
+  const last = monitor.checks[0] ?? null;
+  const successes = monitor.checks.filter((check) => check.ok).length;
   return {
-    id: monitor.id,
-    name: monitor.name,
-    url: monitor.url,
-    intervalMin: monitor.intervalMin,
-    active: monitor.active,
-    createdAt: monitor.createAt.toISOString(),
-
+    id: monitor.id, name: monitor.name, url: monitor.url, intervalMin: monitor.intervalMin,
+    active: monitor.active, createdAt: monitor.createdAt.toISOString(),
     status: !last ? "UNKNOWN" : last.ok ? "UP" : "DOWN",
     lastCheck: last ? toCheckInfo(last) : null,
-    // Ok of every check, for making a heartbeat strip, extract all OK values, MAP HAI
-    recent: monitor.checks.map((item) => item.ok).reverse(),
-    // how many checks its OK out of all
-    uptimePercent: monitor.checks.length === 0 ? null : Math.round((activeChecksCount / monitor.checks.length) * 100),
-
-    // true if no last, else is last checked is due more than monitor's intervalMin
-    due: !last || Date.now() - last.createdAt.getTime() > monitor.intervalMin * 60 * 100,
+    recent: [...monitor.checks].reverse().map((check) => check.ok),
+    uptimePercent: monitor.checks.length ? Math.round(successes / monitor.checks.length * 100) : null,
+    due: !last || Date.now() - last.createdAt.getTime() > monitor.intervalMin * 60 * 1000,
+  };
+}
+export function toPublicUser(user: User): PublicUser {
+  return {
+    id: user.id, name: user.name, email: user.email, role: user.role,
+    active: user.active, createdAt: user.createdAt.toISOString(),
   };
 }
